@@ -1,0 +1,87 @@
+#include <cstdio>
+#include <libusb.h>
+#ifdef _WIN32
+#include <windows.h>
+#endif
+
+// Печать серийного номера устройства (поле iSerialNumber дескриптора)
+void printSerial(libusb_device *dev, const libusb_device_descriptor &desc) {
+    // iSerialNumber - номер строкового дескриптора; 0 значит, что номера нет
+    if (desc.iSerialNumber == 0) {
+        printf("    серийный номер: отсутствует\n");
+        return;
+    }
+
+    // чтобы прочитать строку, устройство нужно открыть
+    libusb_device_handle *handle = NULL;
+    int r = libusb_open(dev, &handle);
+    if (r < 0) {
+        printf("    серийный номер: не удалось открыть устройство (%s)\n",
+               libusb_error_name(r));
+        return;
+    }
+
+    unsigned char serial[256];
+    r = libusb_get_string_descriptor_ascii(handle, desc.iSerialNumber,
+                                           serial, sizeof(serial));
+    if (r >= 0)
+        printf("    серийный номер: %s\n", serial);
+    else
+        printf("    серийный номер: не прочитан (%s)\n",
+               libusb_error_name(r));
+
+    libusb_close(handle);   // закрыть устройство
+}
+
+// Печать класса, VID, PID и серийного номера устройства
+void printdev(libusb_device *dev, int number) {
+    libusb_device_descriptor desc;
+    int r = libusb_get_device_descriptor(dev, &desc);
+    if (r < 0) {
+        fprintf(stderr, "Ошибка: дескриптор не получен: %s\n",
+                libusb_error_name(r));
+        return;
+    }
+
+    printf("Устройство %d: класс %02Xh, VID %04x, PID %04x\n",
+           number, desc.bDeviceClass, desc.idVendor, desc.idProduct);
+    printSerial(dev, desc);
+}
+
+int main() {
+#ifdef _WIN32
+    SetConsoleOutputCP(CP_UTF8);
+#endif
+
+    libusb_context *ctx = NULL;
+    libusb_device **list;
+
+    int r = libusb_init(&ctx);
+    if (r < 0) {
+        fprintf(stderr, "Ошибка инициализации: %s\n", libusb_error_name(r));
+        return 1;
+    }
+
+    // уровень отладочных сообщений 3
+#if defined(LIBUSB_API_VERSION) && (LIBUSB_API_VERSION >= 0x01000106)
+    libusb_set_option(ctx, LIBUSB_OPTION_LOG_LEVEL, LIBUSB_LOG_LEVEL_INFO);
+#else
+    libusb_set_debug(ctx, 3);
+#endif
+
+    ssize_t count = libusb_get_device_list(ctx, &list);
+    if (count < 0) {
+        fprintf(stderr, "Ошибка: список устройств не получен: %s\n",
+                libusb_error_name((int)count));
+        libusb_exit(ctx);
+        return 1;
+    }
+
+    printf("Найдено USB-устройств: %d\n\n", (int)count);
+    for (ssize_t i = 0; i < count; i++)
+        printdev(list[i], (int)i + 1);
+
+    libusb_free_device_list(list, 1);
+    libusb_exit(ctx);
+    return 0;
+}
