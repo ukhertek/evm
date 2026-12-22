@@ -1,0 +1,38 @@
+/* ====================================================================
+   ЧАСТЬ 1. УМНОЖЕНИЕ МАТРИЦЫ НА СКАЛЯР:  X = alpha * X
+   Матрица хранится как одномерный массив из nn = N*N чисел.
+   ==================================================================== */
+
+/* 1.2. Ручная векторизация: по 4 числа за одну команду */
+__attribute__((noinline))
+void scale_vec(float *X, float alpha, size_t nn) {
+    v4sf va = {alpha, alpha, alpha, alpha};      /* число alpha, размноженное на 4 позиции */
+    size_t k = 0;
+    for (; k + 4 <= nn; k += 4)
+        *(v4sf_u *)(X + k) *= va;                /* 4 умножения одной командой */
+    for (; k < nn; k++)                          /* "хвост": если nn не кратно 4 */
+        X[k] *= alpha;
+}
+
+/* 1.3. BLAS: готовая функция cblas_sscal (s = float, scal = scale) */
+__attribute__((noinline))
+void scale_blas(float *X, float alpha, size_t nn) {
+    cblas_sscal((int)nn, alpha, X, 1);           /* X = alpha * X; шаг по массиву 1 */
+}
+/* ====================================================================
+   ЧАСТЬ 2. СЛОЖЕНИЕ МАТРИЦ:  Y = Y + X
+   ==================================================================== */
+   __attribute__((noinline))
+void add_vec(float *Y, const float *X, size_t nn) {
+    size_t k = 0;
+    for (; k + 4 <= nn; k += 4)
+        *(v4sf_u *)(Y + k) += *(const v4sf_u *)(X + k);   /* 4 сложения одной командой */
+    for (; k < nn; k++)                                   /* "хвост" */
+        Y[k] += X[k];
+}
+
+/* 2.3. BLAS: функция cblas_saxpy делает Y = alpha * X + Y; при alpha = 1 это сложение */
+__attribute__((noinline))
+void add_blas(float *Y, const float *X, size_t nn) {
+    cblas_saxpy((int)nn, 1.0f, X, 1, Y, 1);
+}
